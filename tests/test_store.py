@@ -1,55 +1,79 @@
-# store.py
-import threading
-from typing import Any, Dict
-import time
+import pytest
+from unittest.mock import patch
+from store import KVStore
 
-class KVStore:
-    def __init__(self):
-        self.store: Dict[str, (Any, float)] = {}
-        self.lock = threading.Lock()
+# Test basic set/get functionality
+def test_basic():
+    store = KVStore()
+    store.set("a", 1)
+    assert store.get("a") == 1
 
-    def set(self, key: str, value: Any, ttl: float | None = None) -> None:
-        with self.lock:
-            if ttl is not None:
-                expire_time = time.time() + ttl
-            else:
-                expire_time = 0
-            self.store[key] = (value, expire_time)
+# Test TTL expiry
+@patch('store.KVStore.time', return_value=0.5)
+def test_ttl_expiry(mock_time):
+    store = KVStore()
+    store.set("b", 2, ttl=0.3)
+    
+    # TTL should expire after 0.3 seconds
+    assert store.get("b") == 2
+    
+    # Move time forward to simulate passage of time
+    mock_time.return_value = 1.0
+    assert store.get("b") is None
 
-    def get(self, key: str) -> Any | None:
-        with self.lock:
-            value, expire_time = self.store.get(key, (None, 0))
-            if expire_time > time.time():
-                return value
-            else:
-                del self.store[key]
-                return None
+# Test delete functionality
+def test_delete():
+    store = KVStore()
+    store.set("c", 3)
+    deleted = store.delete("c")
+    assert deleted == True
+    assert store.get("c") is None
 
-    def delete(self, key: str) -> bool:
-        with self.lock:
-            if key in self.store:
-                del self.store[key]
-                return True
-            return False
+# Test keys method
+def test_keys():
+    store = KVStore()
+    store.set("d", 4)
+    store.set("e", 5, ttl=1)
+    
+    assert store.keys() == ["d"]
+    
+    # Move time forward to simulate passage of time and TTL expiry
+    def mock_time():
+        return 2.0
+    
+    with patch('store.KVStore.time', new=mock_time):
+        assert store.keys() == []
 
-    def keys(self) -> list[str]:
-        with self.lock:
-            current_time = time.time()
-            valid_keys = [k for k, (_, expire_time) in self.store.items() if expire_time <= 0 or expire_time > current_time]
-            return valid_keys
+# Test cleanup method
+def test_cleanup():
+    store = KVStore()
+    store.set("f", 6, ttl=1)
+    store.set("g", 7, ttl=1)
+    
+    # Move time forward to simulate passage of time and TTL expiry
+    def mock_time():
+        return 2.0
+    
+    with patch('store.KVStore.time', new=mock_time):
+        cleaned = store.cleanup()
+        assert cleaned == 2
+        assert len(store) == 0
 
-    def cleanup(self) -> int:
-        with self.lock:
-            expired_count = 0
-            current_time = time.time()
-            for key, (_, expire_time) in self.store.items():
-                if expire_time < current_time:
-                    del self.store[key]
-                    expired_count += 1
-            return expired_count
-
-    def __len__(self) -> int:
-        with self.lock:
-            current_time = time.time()
-            non_expired_keys_count = sum(1 for _, (_, expire_time) in self.store.items() if expire_time <= 0 or expire_time > current_time)
-            return non_expired_keys_count
+# Test concurrent writes
+def test_concurrent_writes(tmp_path):
+    store = KVStore()
+    
+    def writer(key, value):
+        for _ in range(10):
+            store.set(key, value)
+    
+    threads = []
+    for i in range(10):
+        thread = threading.Thread(target=writer, args=(f"key{i}", i))
+        threads.append(thread)
+        thread.start()
+    
+    for thread in threads:
+        thread.join()
+    
+    assert len(store) == 10

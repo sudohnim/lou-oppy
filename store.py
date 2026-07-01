@@ -1,54 +1,51 @@
 import threading
+from typing import Any, Dict
 import time
 
 class KVStore:
     def __init__(self):
-        self.store = {}
+        self.store: Dict[str, (Any, float)] = {}
         self.lock = threading.Lock()
+        self.time = time.time
 
-    def set(self, key, value, ttl=None):
+    def set(self, key: str, value: Any, ttl: float | None = None) -> None:
         with self.lock:
-            now = time.time()
             if ttl is not None:
-                expiry_time = now + ttl
-                self.store[key] = (value, expiry_time)
+                expire_time = self.time() + ttl
             else:
-                self.store[key] = (value, None)
+                expire_time = 0
+            self.store[key] = (value, expire_time)
 
-    def get(self, key):
+    def get(self, key: str) -> Any | None:
         with self.lock:
-            entry = self.store.get(key)
-            if entry:
-                value, expiry_time = entry
-                if expiry_time is not None and time.time() > expiry_time:
-                    del self.store[key]
-                    return None
+            value, expire_time = self.store.get(key, (None, 0))
+            if expire_time > self.time():
                 return value
-            return None
+            else:
+                del self.store[key]
+                return None
 
-    def delete(self, key):
+    def delete(self, key: str) -> bool:
         with self.lock:
             if key in self.store:
                 del self.store[key]
                 return True
             return False
 
-    def keys(self):
+    def keys(self) -> list[str]:
         with self.lock:
-            now = time.time()
-            return [key for key, entry in self.store.items() if entry[1] is None or entry[1] > now]
+            return [key for key, (val, exp) in self.store.items() if exp > self.time()]
 
-    def cleanup(self):
+    def cleanup(self) -> int:
         with self.lock:
-            now = time.time()
-            count = 0
-            for key, (value, expiry_time) in list(self.store.items()):
-                if expiry_time is not None and now > expiry_time:
-                    del self.store[key]
-                    count += 1
-            return count
+            current_time = self.time()
+            expired_keys = [key for key, (_, exp) in self.store.items() if exp <= current_time]
+            for key in expired_keys:
+                del self.store[key]
+            return len(expired_keys)
 
-    def __len__(self):
+    def __len__(self) -> int:
         with self.lock:
-            now = time.time()
-            return sum(1 for entry in self.store.values() if entry[1] is None or entry[1] > now)
+            current_time = self.time()
+            non_expired_count = sum(1 for _, (val, exp) in self.store.items() if exp > current_time)
+            return non_expired_count
