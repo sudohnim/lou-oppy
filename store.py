@@ -1,41 +1,51 @@
 import threading
+import time
+from typing import Any
+
 
 class KVStore:
     def __init__(self):
-        self.lock = threading.Lock()
-        self.store = {}
+        self._lock = threading.Lock()
+        self._store: dict = {}
 
-    def set(self, key, value):
-        with self.lock:
-            self.store[key] = {'value': value}
+    def set(self, key: str, value: Any, ttl: float | None = None) -> None:
+        with self._lock:
+            expire = time.time() + ttl if ttl is not None else None
+            self._store[key] = {"value": value, "expire": expire}
 
-    def get(self, key):
-        with self.lock:
-            return self.store.get(key, {}).get('value', None)
+    def get(self, key: str) -> Any | None:
+        with self._lock:
+            entry = self._store.get(key)
+            if entry is None:
+                return None
+            if entry["expire"] is not None and time.time() > entry["expire"]:
+                return None
+            return entry["value"]
 
-    def delete(self, key):
-        with self.lock:
-            if key in self.store:
-                del self.store[key]
+    def delete(self, key: str) -> bool:
+        with self._lock:
+            if key in self._store:
+                del self._store[key]
                 return True
-            else:
-                return False
+            return False
 
-    def keys(self):
-        with self.lock:
-            current_time = time.time()
-            return [k for k, v in self.store.items() if (v['expire'] is None or v['expire'] > current_time)]
+    def keys(self) -> list[str]:
+        with self._lock:
+            now = time.time()
+            return [k for k, v in self._store.items()
+                    if v["expire"] is None or v["expire"] > now]
 
-    def cleanup(self):
-        with self.lock:
-            current_time = time.time()
-            expired_keys = [k for k, v in self.store.items() if v['expire'] is not None and v['expire'] <= current_time]
-            for key in expired_keys:
-                del self.store[key]
-            return len(expired_keys)
+    def cleanup(self) -> int:
+        with self._lock:
+            now = time.time()
+            expired = [k for k, v in self._store.items()
+                       if v["expire"] is not None and v["expire"] <= now]
+            for k in expired:
+                del self._store[k]
+            return len(expired)
 
-    def __len__(self):
-        with self.lock:
-            current_time = time.time()
-            valid_entries = [k for k, v in self.store.items() if (v['expire'] is None or v['expire'] > current_time)]
-            return len(valid_entries)
+    def __len__(self) -> int:
+        with self._lock:
+            now = time.time()
+            return sum(1 for v in self._store.values()
+                       if v["expire"] is None or v["expire"] > now)
