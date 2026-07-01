@@ -1,0 +1,30 @@
+tasks:
+- name: KV store with TTL
+  description: "Implement a thread-safe in-memory key-value store with optional TTL\
+    \ expiration.\n\nCreate `store.py` with a `KVStore` class:\n  - `set(key: str,\
+    \ value: Any, ttl: float | None = None) -> None`\n      Store value. If ttl is\
+    \ given (seconds), the entry expires after that duration.\n  - `get(key: str)\
+    \ -> Any | None`\n      Return value if key exists and has not expired. Return\
+    \ None otherwise.\n  - `delete(key: str) -> bool`\n      Remove key. Return True\
+    \ if it existed, False if not.\n  - `keys() -> list[str]`\n      Return all non-expired\
+    \ keys.\n  - `cleanup() -> int`\n      Delete all expired entries. Return count\
+    \ of entries removed.\n  - `__len__() -> int`\n      Return count of non-expired\
+    \ keys.\n\nThread safety: ALL public methods must hold a `threading.Lock` for\
+    \ their\nentire operation. No external dependencies \u2014 stdlib only.\n\nCreate\
+    \ `tests/test_store.py` with pytest tests covering:\n  1. Basic set/get/delete\
+    \ round-trip\n  2. get() returns None for missing key\n  3. delete() returns False\
+    \ for missing key\n  4. TTL expiry: entry is gone after ttl seconds (mock time.time\
+    \ to avoid sleeping)\n  5. TTL not expired: entry still present before ttl seconds\n\
+    \  6. keys() excludes expired entries\n  7. cleanup() removes expired entries\
+    \ and returns correct count\n  8. __len__() counts only non-expired keys\n  9.\
+    \ Concurrent writes: 10 threads each set 100 keys, assert total == 1000 (no data\
+    \ loss, no crash)\n  10. Overwrite: set same key twice, get returns latest value\n\
+    \nUse `unittest.mock.patch('store.time.time', return_value=<fixed_time>)` or\n\
+    monkeypatching to control time in TTL tests \u2014 do NOT use time.sleep().\n"
+  success_criteria:
+  - python3.12 -m pytest tests/ -q --tb=short
+  lint: false
+  judge: true
+  max_iterations: 10
+  depends_on: []
+  status: in_progress

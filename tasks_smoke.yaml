@@ -1,0 +1,13 @@
+tasks:
+- name: hello world
+  description: "Create hello.py containing exactly:\n  print(\"hello world\")\nCreate\
+    \ tests/test_hello.py containing exactly:\n  import subprocess\n  def test_hello():\n\
+    \      result = subprocess.run([\"python3\", \"hello.py\"], capture_output=True,\
+    \ text=True)\n      assert result.stdout.strip() == \"hello world\"\n"
+  success_criteria:
+  - python3 -m pytest tests/ -q --tb=short
+  lint: false
+  judge: false
+  max_iterations: 3
+  depends_on: []
+  status: passed
